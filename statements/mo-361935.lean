@@ -6,40 +6,53 @@ import Mathlib
 Source: https://mathoverflow.net/questions/361935
 Credit: Ville Salo, MathOverflow question 361935.
 
-The post asks two precise yes/no questions about the 2-angel, and does not claim they have the same answer.
-Both are stated below. The informal follow-up "what is the complexity?" is the same pair of questions:
-the post gives no conjectured class other than polynomial time.
+Question formalized (the post's main question, about the infinite board): is there a polynomial-time
+winning strategy for the Angel in the 2-angel game, that is, a function in FP that maps the current
+position, given in the *list encoding*, to the Angel's next position, and that wins? `main` states
+exactly this and only this.
 
-Reading fixed in this file, each one forced by the post rather than chosen for convenience:
+The post also asks, separately, the same for the `n`-finitary game (the board is the box
+`{-n, ..., n}^2`, the Angel wins by exiting the box, and the board is given explicitly). That is a
+different question: the post says the answers may depend on the encoding and does not claim they agree.
+It is not part of this statement, and a finitary version should be stated in its own file.
+The informal follow-up "what is the complexity?" has no precise formal content beyond polynomial time and
+is not formalized.
 
-* Power 2, and the angel must change squares. The post writes the landing constraint as Chebyshev
-  distance at most 2. Distance 0 is excluded: the post also forbids the devil from eating the occupied
-  square, so a stay would be a perpetual legal move and the 1-angel would win, contradicting the angel
-  problem the post is about (a chess king move lands on a different square; Wikipedia: "a different empty
-  square"). Intermediate squares may be eaten; only the landing square matters.
+The game and encoding below are stated conventions. Where the post is silent or ambiguous, the choice
+is listed here:
 
-* The angel moves first from the empty board at the origin. The post does not name the player who opens;
-  it defines the angel move first. Angel-first also makes the 0-box finitary game non-vacuous.
+* Power 2. A landing square `p` for the Angel at `a` has Chebyshev distance `0 < dist a p ≤ 2`, and
+  `p` must be uneaten. Only the landing square matters; squares passed over may be eaten. The post's
+  inequality `|p - p'|_∞ ≤ k` literally also allows `p' = p`; that is excluded here, because the post
+  also forbids the Devil from eating the occupied square, so a stay would always be legal and the
+  question would be trivial (even for power 1), which is not the angel problem the post is about.
+  (A chess king move lands on a different square.)
 
-* List encoding, infinite board. A word is `w0 3 w1 3 ... 3 wn`, each `wi` of the form `{0,1}* 2 {0,1}*`.
-  `w0` is the angel, and the later words are the eaten squares (the support), each once, in any order.
-  Binary is the shortest bit string, with no leading zeros. The grammar has no sign symbol, so each
-  integer is the usual bijection with a natural number: `ofNat n` maps to `2n` and `negSucc n` maps to
-  `2n+1`. Any other poly-time sign convention gives the same FP predicate.
+* Devil. The Devil eats one uneaten square other than the Angel's square ("turning a coordinate of
+  `x` to 1" with `(x', p) ∈ X`). It must move; there is no other restriction.
 
-* FP is Mathlib polynomial-time multi-stack Turing computation (`Turing.TM2ComputableInPolyTime`),
-  i.e. a function in FP. Time is polynomial in the length of the input word. The machine outputs the
-  list encoding of the successor state (same eaten set, angel on the landing square) whenever that
-  landing is legal. A winning strategy is only required to be legal on positions that actually arise;
-  trapped positions have no legal state to output.
+* Move order. The post does not say who opens. Here the Angel moves first from the empty board with the
+  Angel at the origin; the Devil then moves, and so on.
 
-* Finitary game. For each natural number `n`, the board is the box of Chebyshev radius `n`. The devil
-  eats a square in the box, other than the angel. The angel wins by landing outside the box. One
-  polynomial-time function, uniform in `n`, must force an exit against every devil. The input is the
-  explicit board: the `(2n+1)^2` eaten-bits in row-major order, then `3`, then the angel coordinates
-  in the same binary-pair encoding. That is the 0-1 board Timothy Chow named and the poster confirmed,
-  plus the angel coordinates the board bits do not record. An exit is output as `2` followed by the
-  landing square; a move that stays inside is output as the explicit encoding of the successor.
+* Winning. The strategy is a function of the current position only (the post: "we may clearly base our
+  strategies on only the current state"). It wins if on every position that can arise when the Angel
+  follows it against every Devil, the strategy's move is legal, so the Angel is never stuck (an infinite
+  play, the Angel never has no legal move).
+
+* List encoding. A position is the word `w0 3 w1 3 ... 3 wn`, where `w0` is the Angel's square and
+  `w1, ..., wn` list the support of `x` (each eaten square once), each `wi` of the form
+  `{0,1}* 2 {0,1}*`. The post leaves open the order of the `wi`; here `f` must work for every
+  listing order of the position and its output must be a list encoding (in some order) of the next
+  position. The post says "in binary" without a sign convention; here a coordinate is sent to a natural
+  number by the zigzag bijection (`ofNat n ↦ 2n`, `negSucc n ↦ 2n+1`), and that number is written in
+  the shortest binary string with no leading zeros (zero is the empty string). Any other fixed
+  polynomial-time sign convention gives an equivalent question.
+
+* FP. `Turing.TM2ComputableInPolyTime`: a multi-stack Turing machine computes `f` on words over the
+  four symbols `0, 1, 2, 3` in time polynomial in the length of the input word. `f` is a total
+  function on all words; it is only constrained on encodings of positions the strategy can reach.
+  On those positions the Angel always has a legal move (that is part of winning), so nothing is
+  required about trapped positions.
 -/
 
 namespace OMA.S_mo_361935
@@ -119,160 +132,24 @@ inductive Reachable (σ : Position → Square) : Player → Position → Prop wh
   | start : Reachable σ .angel initial
   | angelMoves {pos : Position} (h : Reachable σ .angel pos) (hl : legalLanding pos (σ pos)) :
       Reachable σ .devil (moveAngel pos (σ pos) hl.2.2)
-  | devilEats {pos : Position} {q : Square} (h : Reachable σ .devil pos) (hq : q ≠ pos.angel) :
+  | devilEats {pos : Position} {q : Square} (h : Reachable σ .devil pos) (hq : q ≠ pos.angel)
+      (hn : q ∉ pos.eaten) :
       Reachable σ .angel (eat pos q hq)
 
 def IsWinning (σ : Position → Square) : Prop :=
   ∀ pos : Position, Reachable σ .angel pos → legalLanding pos (σ pos)
 
 def Agrees (σ : Position → Square) (f : List Glyph → List Glyph) : Prop :=
-  ∀ (pos : Position) (w : List Glyph), Represents w pos →
-    ∀ hl : legalLanding pos (σ pos),
-      Represents (f w) (moveAngel pos (σ pos) hl.2.2)
+  ∀ pos : Position, Reachable σ .angel pos → ∀ w : List Glyph, Represents w pos →
+    ∃ hl : legalLanding pos (σ pos), Represents (f w) (moveAngel pos (σ pos) hl.2.2)
 
 def TuringInFP (f : List Glyph → List Glyph) : Prop :=
   Nonempty
     (Turing.TM2ComputableInPolyTime (fun w : List Glyph => w) (fun w : List Glyph => w) f)
 
-abbrev InBox (n : ℕ) (p : Square) : Prop :=
-  dist (0, 0) p ≤ n
-
-abbrev Exits (n : ℕ) (p : Square) : Prop :=
-  n < dist (0, 0) p
-
-structure FinPos (n : ℕ) where
-  eaten : Finset Square
-  angel : Square
-  angel_in : InBox n angel
-  eaten_in : ∀ q : Square, q ∈ eaten → InBox n q
-  safe : angel ∉ eaten
-
-def finInitial (n : ℕ) : FinPos n where
-  eaten := ∅
-  angel := (0, 0)
-  angel_in := by
-    show InBox n (0, 0)
-    simp [dist, InBox]
-  eaten_in := by
-    intro q hq
-    simp at hq
-  safe := by simp
-
-abbrev legalFin (n : ℕ) (pos : FinPos n) (p : Square) : Prop :=
-  0 < dist pos.angel p ∧ dist pos.angel p ≤ 2 ∧ (Exits n p ∨ p ∉ pos.eaten)
-
-def moveFin (n : ℕ) (pos : FinPos n) (p : Square) (hl : legalFin n pos p) (he : ¬ Exits n p) :
-    FinPos n where
-  eaten := pos.eaten
-  angel := p
-  angel_in := not_lt.mp he
-  eaten_in := pos.eaten_in
-  safe := by
-    cases hl.2.2 with
-    | inl h => exact absurd h he
-    | inr h => exact h
-
-def eatFin (n : ℕ) (pos : FinPos n) (q : Square) (hq : q ≠ pos.angel) (hin : InBox n q) :
-    FinPos n where
-  eaten := insert q pos.eaten
-  angel := pos.angel
-  angel_in := pos.angel_in
-  eaten_in := by
-    intro r hr
-    rcases Finset.mem_insert.mp hr with hr | hr
-    · subst hr
-      exact hin
-    · exact pos.eaten_in r hr
-  safe := by
-    intro hr
-    rcases Finset.mem_insert.mp hr with hr | hr
-    · exact hq hr.symm
-    · exact pos.safe hr
-
-def side (n : ℕ) : ℕ :=
-  2 * n + 1
-
-def cell (n xShift yShift : ℕ) : Square :=
-  ((xShift : ℤ) - (n : ℤ), (yShift : ℤ) - (n : ℤ))
-
-def gridBits (n : ℕ) (eaten : Finset Square) : List Glyph :=
-  ((List.range (side n)).flatMap fun yShift =>
-    (List.range (side n)).map fun xShift =>
-      if cell n xShift yShift ∈ eaten then Glyph.one else Glyph.zero)
-
-def encodeFin (n : ℕ) (pos : FinPos n) : List Glyph :=
-  gridBits n pos.eaten ++ Glyph.wordSep :: encodeSquare pos.angel
-
-def encodeOutcome (n : ℕ) (pos : FinPos n) (p : Square) (hl : legalFin n pos p) : List Glyph :=
-  if he : Exits n p then
-    Glyph.coordSep :: encodeSquare p
-  else
-    encodeFin n (moveFin n pos p hl he)
-
-inductive AngelReply (n : ℕ) where
-  | exit
-  | stay (pos : FinPos n)
-  | illegal
-
-def reply (n : ℕ) (σ : FinPos n → Square) (pos : FinPos n) : AngelReply n :=
-  let p : Square := σ pos
-  if hl : legalFin n pos p then
-    if he : Exits n p then
-      .exit
-    else
-      .stay (moveFin n pos p hl he)
-  else
-    .illegal
-
-inductive Status (n : ℕ) where
-  | inside (pos : FinPos n)
-  | exited
-  | stuck
-
-def round (n : ℕ) (σ : FinPos n → Square) (s : Status n) (q : Square) : Status n :=
-  match s with
-  | .exited => .exited
-  | .stuck => .stuck
-  | .inside pos =>
-      match reply n σ pos with
-      | .exit => .exited
-      | .illegal => .stuck
-      | .stay posA =>
-          if hq : q ≠ posA.angel ∧ InBox n q then
-            .inside (eatFin n posA q hq.1 hq.2)
-          else
-            .stuck
-
-def devilWasLegal (n : ℕ) (σ : FinPos n → Square) (s : Status n) (q : Square) : Prop :=
-  match s with
-  | .exited => True
-  | .stuck => True
-  | .inside pos =>
-      match reply n σ pos with
-      | .exit => True
-      | .illegal => True
-      | .stay posA => q ≠ posA.angel ∧ InBox n q
-
-def play (n : ℕ) (σ : FinPos n → Square) (d : ℕ → Square) : ℕ → Status n
-  | 0 => .inside (finInitial n)
-  | t + 1 => round n σ (play n σ d t) (d t)
-
-def AlwaysLegal (n : ℕ) (σ : FinPos n → Square) (d : ℕ → Square) : Prop :=
-  ∀ t : ℕ, devilWasLegal n σ (play n σ d t) (d t)
-
-def ForcesExit (n : ℕ) (σ : FinPos n → Square) : Prop :=
-  ∀ d : ℕ → Square, AlwaysLegal n σ d → ∃ T : ℕ, play n σ d T = Status.exited
-
-def AgreesFin (σ : (n : ℕ) → FinPos n → Square) (f : List Glyph → List Glyph) : Prop :=
-  ∀ (n : ℕ) (pos : FinPos n) (hl : legalFin n pos (σ n pos)),
-    f (encodeFin n pos) = encodeOutcome n pos (σ n pos) hl
-
 theorem main :
-    (∃ σ : Position → Square,
-      IsWinning σ ∧ ∃ f : List Glyph → List Glyph, TuringInFP f ∧ Agrees σ f) ∧
-    (∃ σ : (n : ℕ) → FinPos n → Square,
-      (∀ n : ℕ, ForcesExit n (σ n)) ∧
-        ∃ f : List Glyph → List Glyph, TuringInFP f ∧ AgreesFin σ f) := by
+    ∃ σ : Position → Square,
+      IsWinning σ ∧ ∃ f : List Glyph → List Glyph, TuringInFP f ∧ Agrees σ f := by
   sorry
 
 end OMA.S_mo_361935
